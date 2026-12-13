@@ -1,0 +1,57 @@
+== Source rows vs. staged rows
+ source_month | source_rows | staged_rows 
+--------------+-------------+-------------
+ 2026-09-01   |      570266 |      570266
+(1 row)
+
+== Size
+  rows  | first_day  |  last_day  | airlines | origins | dests 
+--------+------------+------------+----------+---------+-------
+ 570266 | 2026-09-01 | 2026-09-30 |       12 |     353 |   353
+(1 row)
+
+== Rows that share a key with another row, for three possible keys
+ option |                        key                         | rows_sharing_key 
+--------+----------------------------------------------------+------------------
+      1 | airline, number, date                              |           186473
+      2 | airline, number, date, origin                      |                0
+      3 | airline, number, date, origin, scheduled departure |                0
+(3 rows)
+
+== Blanks
+ tail_number | sched_dep_time | sched_arr_time | sched_elapsed | dep_delay | arr_delay | late_aircraft_delay 
+-------------+----------------+----------------+---------------+-----------+-----------+---------------------
+         607 |              0 |              0 |             0 |      4652 |      6675 |              441433
+(1 row)
+
+== Blank delays by what happened to the flight
+ cancelled | diverted | flights | no_dep_delay | no_arr_delay 
+-----------+----------+---------+--------------+--------------
+ 0.00      | 0.00     |  563591 |            0 |            0
+ 1.00      | 0.00     |    4864 |         4652 |         4864
+ 0.00      | 1.00     |    1811 |            0 |         1811
+(3 rows)
+
+== Ranges
+ min_number | max_number | min_dep | max_dep | min_arr | max_arr | min_elapsed | max_elapsed | min_dep_delay | max_dep_delay | max_distance 
+------------+------------+---------+---------+---------+---------+-------------+-------------+---------------+---------------+--------------
+          1 |       8819 | 0005    | 2359    | 0001    | 2359    |       24.00 |      653.00 |        -44.00 |       2537.00 |      4983.00
+(1 row)
+
+== Airports in the data with no time zone
+ code | flights 
+------+---------
+(0 rows)
+
+== Does departure + elapsed time, through time zones, match the published arrival time?
+ checked | match  | differ | land_next_day 
+---------+--------+--------+---------------
+  570266 | 570256 |     10 |         14251
+(1 row)
+
+== O'Hare
+ arrivals | departures 
+----------+------------
+    32290 |      32301
+(1 row)
+
