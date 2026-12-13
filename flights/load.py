@@ -114,6 +114,12 @@ def load_time_zones(conn):
         cur.copy_expert("COPY staging_airport_timezone FROM STDIN WITH (FORMAT csv)", buffer)
 
 
+def wait_for_other_loads(conn):
+    """Only one load runs at a time. The lock is released when the connection closes."""
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_lock(hashtext('flights.load'))")
+
+
 def create_staging(conn):
     with conn, conn.cursor() as cur:
         cur.execute((ROOT / "sql" / "01_staging.sql").read_text())
@@ -128,6 +134,7 @@ def main():
     zip_path = download(args.year, args.month)
     conn = connect()
     try:
+        wait_for_other_loads(conn)
         create_staging(conn)
         load_time_zones(conn)
         source, staged = load_month(conn, zip_path, date(args.year, args.month, 1))
