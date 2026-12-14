@@ -56,6 +56,8 @@ def download(year, month):
                 out.write(chunk)
     if part.stat().st_size != expected:
         raise IOError(f"{path.name}: got {part.stat().st_size} of {expected} bytes")
+    if not zipfile.is_zipfile(part):  # BTS can send a "down for maintenance" page instead
+        raise IOError(f"{path.name}: BTS sent something that is not a zip file")
     part.rename(path)  # only a complete download gets the real name
     return path
 
@@ -105,9 +107,13 @@ def load_month(conn, zip_path, source_month):
 
 
 def load_time_zones(conn):
-    airports = airportsdata.load("IATA").values()
+    airports = airportsdata.load("IATA")
+    # Palm Beach is DJT now, but months from before the change can still say PBI
+    airports.setdefault("PBI", {**airports["DJT"], "iata": "PBI",
+                                "name": "Palm Beach International Airport"})
     buffer = io.StringIO(newline="")
-    csv.writer(buffer).writerows((a["iata"], a["name"], a["tz"]) for a in airports if a["tz"])
+    csv.writer(buffer).writerows((a["iata"], a["name"], a["tz"])
+                                 for a in airports.values() if a["tz"])
     buffer.seek(0)
     with conn, conn.cursor() as cur:
         cur.execute("DELETE FROM staging_airport_timezone")

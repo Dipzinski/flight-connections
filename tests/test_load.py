@@ -5,6 +5,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
+from flights import load
 from flights.load import COLUMNS, build_flights, load_month, load_time_zones
 
 SEPTEMBER = date(2026, 9, 1)
@@ -76,6 +77,22 @@ def test_time_zones_include_ohare(conn):
     load_time_zones(conn)
     rows = fetch(conn, "SELECT time_zone FROM staging_airport_timezone WHERE iata_code = 'ORD'")
     assert rows == [("America/Chicago",)]
+
+
+def test_old_palm_beach_code_still_has_a_time_zone(conn):
+    load_time_zones(conn)
+    assert fetch(conn, "SELECT time_zone FROM staging_airport_timezone WHERE iata_code = 'PBI'") == [
+        ("America/New_York",)]
+
+
+def test_web_page_sent_instead_of_a_zip_is_not_kept(tmp_path, monkeypatch):
+    page = tmp_path / "maintenance.html"
+    page.write_text("<html>The site is down for maintenance</html>")
+    monkeypatch.setattr(load, "URL", page.as_uri())
+    monkeypatch.setattr(load, "RAW", tmp_path / "raw")
+    with pytest.raises(IOError, match="not a zip"):
+        load.download(2026, 8)
+    assert not (tmp_path / "raw" / "2026_08.zip").exists()
 
 
 def build(conn, tmp_path, rows, month=SEPTEMBER):
