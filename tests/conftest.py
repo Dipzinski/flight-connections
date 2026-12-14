@@ -3,7 +3,7 @@ import uuid
 import pytest
 
 from flights.db import connect
-from flights.load import create_staging
+from flights.load import create_tables
 
 
 @pytest.fixture
@@ -14,7 +14,7 @@ def conn():
     with connection, connection.cursor() as cur:
         cur.execute(f"CREATE SCHEMA {schema}")
         cur.execute(f"SET search_path TO {schema}")
-    create_staging(connection)
+    create_tables(connection)
     yield connection
     connection.rollback()
     with connection, connection.cursor() as cur:

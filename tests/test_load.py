@@ -1,11 +1,11 @@
 import csv
 import io
 import zipfile
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 
-from flights.load import COLUMNS, load_month, load_time_zones
+from flights.load import COLUMNS, build_flights, load_month, load_time_zones
 
 SEPTEMBER = date(2026, 9, 1)
 
@@ -76,3 +76,76 @@ def test_time_zones_include_ohare(conn):
     load_time_zones(conn)
     rows = fetch(conn, "SELECT time_zone FROM staging_airport_timezone WHERE iata_code = 'ORD'")
     assert rows == [("America/Chicago",)]
+
+
+def build(conn, tmp_path, rows, month=SEPTEMBER):
+    load_time_zones(conn)
+    load_month(conn, make_zip(tmp_path / "flights.zip", rows), month)
+    return build_flights(conn, month)
+
+
+def utc(*parts):
+    return datetime(*parts, tzinfo=timezone.utc)
+
+
+TIMES = "SELECT scheduled_departure, scheduled_arrival FROM flight_history"
+
+
+def test_local_times_become_moments_in_time(conn, tmp_path):
+    # 00:05 in Chicago is 05:05 UTC, and Denver is an hour behind Chicago
+    assert build(conn, tmp_path, [FLIGHT]) == (1, 0)
+    assert fetch(conn, TIMES) == [(utc(2026, 9, 9, 5, 5), utc(2026, 9, 9, 7, 40))]
+
+
+def test_flight_landing_after_midnight(conn, tmp_path):
+    red_eye = {**FLIGHT, "Dest": "LGA", "CRSDepTime": "2300", "CRSArrTime": "0205",
+               "CRSElapsedTime": "125.00"}
+    assert build(conn, tmp_path, [red_eye]) == (1, 0)
+    assert fetch(conn, TIMES) == [(utc(2026, 9, 10, 4, 0), utc(2026, 9, 10, 6, 5))]
+
+
+def test_flight_in_the_air_when_the_clocks_change(conn, tmp_path):
+    flight = {**FLIGHT, "FlightDate": "2026-11-01", "CRSDepTime": "0030", "CRSArrTime": "0105"}
+    assert build(conn, tmp_path, [flight], date(2026, 11, 1)) == (1, 0)
+    assert fetch(conn, TIMES) == [(utc(2026, 11, 1, 5, 30), utc(2026, 11, 1, 8, 5))]
+
+
+def test_one_flight_number_can_fly_two_legs_in_a_day(conn, tmp_path):
+    second_leg = {**FLIGHT, "Origin": "DEN", "Dest": "ORD", "CRSDepTime": "0900",
+                  "CRSArrTime": "1235"}
+    assert build(conn, tmp_path, [FLIGHT, second_leg]) == (2, 0)
+
+
+def test_cancelled_flight_is_kept_with_no_delay(conn, tmp_path):
+    cancelled = {**FLIGHT, "Cancelled": "1.00", "DepDelay": "", "ArrDelay": ""}
+    assert build(conn, tmp_path, [cancelled]) == (1, 0)
+    rows = fetch(conn, "SELECT cancelled, departure_delay, arrival_delay FROM flight_history")
+    assert rows == [(True, None, None)]
+
+
+@pytest.mark.parametrize("change, reason", [
+    ({"CRSDepTime": ""}, "missing or unreadable value"),
+    ({"CRSDepTime": "0975"}, "missing or unreadable value"),
+    ({"FlightDate": "2026-02-31"}, "missing or unreadable value"),
+    ({"FlightDate": "2026-08-31"}, "date outside the month"),
+    ({"Reporting_Airline": "ZZ"}, "unknown airline"),
+    ({"Dest": "QQQ"}, "airport has no time zone"),
+    ({"Dest": "ORD"}, "same departure and arrival airport"),
+    ({"CRSElapsedTime": "0.00"}, "flight takes no time"),
+    ({"Cancelled": "1.00", "Diverted": "1.00"}, "both cancelled and diverted"),
+    ({"ArrDelay": ""}, "delay does not fit what happened"),
+    ({"Cancelled": "1.00"}, "delay does not fit what happened"),
+    ({"CRSElapsedTime": "43.00"}, "flight time disagrees with arrival time"),
+    ({}, "duplicate flight"),
+])
+def test_bad_row_is_rejected_with_a_reason(conn, tmp_path, change, reason):
+    # the good row still loads; the bad one is line 3 of the file
+    assert build(conn, tmp_path, [FLIGHT, {**FLIGHT, **change}]) == (1, 1)
+    assert fetch(conn, "SELECT source_line, reason FROM rejected_flight") == [(3, reason)]
+
+
+def test_building_twice_gives_the_same_result(conn, tmp_path):
+    bad = {**FLIGHT, "Dest": "QQQ"}
+    assert build(conn, tmp_path, [FLIGHT, bad]) == (1, 1)
+    assert build(conn, tmp_path, [FLIGHT, bad]) == (1, 1)
+    assert fetch(conn, "SELECT count(*) FROM flight_history") == [(1,)]

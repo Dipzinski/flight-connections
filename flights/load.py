@@ -1,4 +1,4 @@
-"""Load one month of BTS on-time flight data into the staging tables.
+"""Load one month of BTS on-time flight data.
 
     python -m flights.load 2026 9
 """
@@ -120,13 +120,31 @@ def wait_for_other_loads(conn):
         cur.execute("SELECT pg_advisory_lock(hashtext('flights.load'))")
 
 
-def create_staging(conn):
+def build_flights(conn, source_month):
+    """Check one staged month and move the good rows into flight_history.
+
+    Returns (loaded rows, rejected rows). Fails if any staged row is unaccounted for.
+    """
     with conn, conn.cursor() as cur:
-        cur.execute((ROOT / "sql" / "01_staging.sql").read_text())
+        cur.execute((ROOT / "sql" / "04_load_flights.sql").read_text(), {"month": source_month})
+        loaded = cur.rowcount  # the last statement is the insert into flight_history
+        cur.execute("SELECT count(*) FROM rejected_flight WHERE source_month = %s", (source_month,))
+        rejected = cur.fetchone()[0]
+        cur.execute("SELECT count(*) FROM staging_flight WHERE source_month = %s", (source_month,))
+        staged = cur.fetchone()[0]
+        if loaded + rejected != staged:
+            raise RuntimeError(f"{staged} rows staged, but {loaded} loaded + {rejected} rejected")
+    return loaded, rejected
+
+
+def create_tables(conn):
+    with conn, conn.cursor() as cur:
+        for name in ("01_staging.sql", "03_tables.sql"):
+            cur.execute((ROOT / "sql" / name).read_text())
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Load one month of BTS flights into staging.")
+    parser = argparse.ArgumentParser(description="Load one month of BTS flights.")
     parser.add_argument("year", type=int)
     parser.add_argument("month", type=int, choices=range(1, 13), metavar="month")
     args = parser.parse_args()
@@ -135,12 +153,15 @@ def main():
     conn = connect()
     try:
         wait_for_other_loads(conn)
-        create_staging(conn)
+        create_tables(conn)
         load_time_zones(conn)
-        source, staged = load_month(conn, zip_path, date(args.year, args.month, 1))
+        month = date(args.year, args.month, 1)
+        source, _ = load_month(conn, zip_path, month)
+        loaded, rejected = build_flights(conn, month)
     finally:
         conn.close()
-    print(f"{args.year}-{args.month:02d}: {source:,} rows in the source file, {staged:,} staged")
+    print(f"{args.year}-{args.month:02d}: {source:,} rows in the source file, "
+          f"{loaded:,} loaded, {rejected:,} rejected")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,35 @@
+== Source rows = loaded + rejected
+ source_month | source_rows | loaded | rejected | unaccounted 
+--------------+-------------+--------+----------+-------------
+ 2026-09-01   |      570266 | 570256 |       10 |           0
+(1 row)
+
+== Why rows were rejected
+                 reason                  | rows 
+-----------------------------------------+------
+ flight time disagrees with arrival time |   10
+(1 row)
+
+== Rejected rows
+ flight_date | airline | flight_number | origin | dest | sched_dep_time | sched_arr_time | sched_elapsed |                 reason                  
+-------------+---------+---------------+--------+------+----------------+----------------+---------------+-----------------------------------------
+ 2026-09-29  | DL      | 1399          | BOS    | MIA  | 0710           | 1113           | 213.00        | flight time disagrees with arrival time
+ 2026-09-07  | F9      | 2499          | PHL    | DJT  | 1634           | 1925           | 231.00        | flight time disagrees with arrival time
+ 2026-09-07  | F9      | 2582          | DJT    | PHL  | 2020           | 2306           | 106.00        | flight time disagrees with arrival time
+ 2026-09-13  | YX      | 5687          | DCA    | BOS  | 0840           | 1112           | 102.00        | flight time disagrees with arrival time
+ 2026-09-14  | YX      | 5693          | DCA    | BOS  | 1140           | 1328           | 103.00        | flight time disagrees with arrival time
+ 2026-09-14  | YX      | 5760          | GRR    | LGA  | 0600           | 0855           | 115.00        | flight time disagrees with arrival time
+ 2026-09-16  | YX      | 5815          | PIT    | LGA  | 0815           | 0943           | 43.00         | flight time disagrees with arrival time
+ 2026-09-21  | YX      | 5614          | MKE    | BOS  | 1135           | 1807           | 152.00        | flight time disagrees with arrival time
+ 2026-09-23  | YX      | 5648          | CLT    | BOS  | 0610           | 0931           | 141.00        | flight time disagrees with arrival time
+ 2026-09-24  | YX      | 5631          | IND    | BOS  | 0645           | 0949           | 149.00        | flight time disagrees with arrival time
+(10 rows)
+
+== What happened to the loaded flights
+  outcome  | flights | avg_arrival_delay 
+-----------+---------+-------------------
+ arrived   |  563582 |               8.4
+ cancelled |    4864 |                  
+ diverted  |    1810 |                  
+(3 rows)
+
