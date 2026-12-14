@@ -9,4 +9,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def connect():
     load_dotenv(ROOT / ".env")
-    return psycopg2.connect("")  # psycopg2 reads PGHOST, PGUSER, PGPASSWORD... itself
+    # psycopg2 reads PGHOST, PGUSER, PGPASSWORD... itself.
+    # Postgres assumes a spinning disk by default and avoids indexes it should use on an SSD.
+    return psycopg2.connect("", options="-c random_page_cost=1.1")

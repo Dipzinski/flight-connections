@@ -1,0 +1,174 @@
+SET
+ flights | first_day  |  last_day
+---------+------------+------------
+  570256 | 2026-09-01 | 2026-09-30
+(1 row)
+
+ANALYZE
+BEGIN
+DROP INDEX
+==== BEFORE: one arriving flight
+                                                                                                                                         QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort (actual time=2.170..2.172 rows=86.00 loops=1)
+   Sort Key: (((EXTRACT(epoch FROM (o.scheduled_departure - i.scheduled_arrival)) / '60'::numeric))::integer)
+   Sort Method: quicksort  Memory: 28kB
+   Buffers: shared hit=788
+   ->  Nested Loop (actual time=0.022..2.163 rows=86.00 loops=1)
+         Join Filter: ((o.arrival_airport <> i.departure_airport) AND (((o.tail_number)::text = (i.tail_number)::text) IS NOT TRUE) AND (o.scheduled_departure >= (i.scheduled_arrival + '00:45:00'::interval)) AND (o.scheduled_departure <= (i.scheduled_arrival + '04:00:00'::interval)))
+         Rows Removed by Join Filter: 10042
+         Buffers: shared hit=788
+         ->  Index Scan using flight_history_pkey on flight_history i (actual time=0.002..0.002 rows=1.00 loops=1)
+               Index Cond: ((air_id = 'UA'::bpchar) AND (flight_number = 215) AND (flight_date = '2026-09-09'::date))
+               Filter: (arrival_airport = 'ORD'::bpchar)
+               Rows Removed by Filter: 1
+               Index Searches: 1
+               Buffers: shared hit=4
+         ->  Index Scan using flight_history_pkey on flight_history o (actual time=0.011..1.649 rows=10128.00 loops=1)
+               Index Cond: ((air_id = 'UA'::bpchar) AND (departure_airport = 'ORD'::bpchar))
+               Index Searches: 1
+               Buffers: shared hit=784
+ Planning Time: 0.070 ms
+ Execution Time: 2.180 ms
+(20 rows)
+
+==== BEFORE: one airline, one day
+                                                                                                                                                               QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate (actual time=79.654..80.074 rows=2.00 loops=1)
+   Group Key: (CASE WHEN o.cancelled THEN 'departure cancelled'::text WHEN (i.cancelled OR i.diverted) THEN 'never arrived'::text WHEN ((((((EXTRACT(epoch FROM (i.scheduled_arrival - o.scheduled_departure)) / '60'::numeric))::integer + i.arrival_delay) + 30) - o.departure_delay) > 0) THEN 'missed'::text ELSE 'made'::text END)
+   Batches: 1  Memory Usage: 1057kB
+   Buffers: shared hit=3827
+   ->  Gather (actual time=0.448..78.885 rows=19988.00 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=3827
+         ->  Nested Loop (actual time=0.230..77.254 rows=6662.67 loops=3)
+               Join Filter: ((o.arrival_airport <> i.departure_airport) AND (((o.tail_number)::text = (i.tail_number)::text) IS NOT TRUE) AND (o.scheduled_departure >= (i.scheduled_arrival + '00:45:00'::interval)) AND (o.scheduled_departure <= (i.scheduled_arrival + '04:00:00'::interval)))
+               Rows Removed by Join Filter: 1151305
+               Buffers: shared hit=3827
+               ->  Parallel Index Scan using flight_history_pkey on flight_history i (actual time=0.028..1.271 rows=114.33 loops=3)
+                     Index Cond: (air_id = 'UA'::bpchar)
+                     Filter: ((scheduled_arrival >= '2026-09-09 00:00:00-05'::timestamp with time zone) AND (scheduled_arrival < '2026-09-10 00:00:00-05'::timestamp with time zone) AND (arrival_airport = 'ORD'::bpchar))
+                     Rows Removed by Filter: 23730
+                     Index Searches: 1
+                     Buffers: shared hit=1343
+               ->  Materialize (actual time=0.000..0.196 rows=10128.00 loops=343)
+                     Storage: Memory  Maximum Storage: 761kB
+                     Buffers: shared hit=2484
+                     ->  Index Scan using flight_history_pkey on flight_history o (actual time=0.036..2.194 rows=10128.00 loops=3)
+                           Index Cond: ((air_id = 'UA'::bpchar) AND (departure_airport = 'ORD'::bpchar))
+                           Index Searches: 3
+                           Buffers: shared hit=2484
+ Planning Time: 0.125 ms
+ Execution Time: 80.106 ms
+(27 rows)
+
+==== BEFORE: every airline, every day
+                                                                                                                                                                    QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate (actual time=4645.883..4646.890 rows=35.00 loops=1)
+   Group Key: i.air_id, (CASE WHEN o.cancelled THEN 'departure cancelled'::text WHEN (i.cancelled OR i.diverted) THEN 'never arrived'::text WHEN ((((((EXTRACT(epoch FROM (i.scheduled_arrival - o.scheduled_departure)) / '60'::numeric))::integer + i.arrival_delay) + 30) - o.departure_delay) > 0) THEN 'missed'::text ELSE 'made'::text END)
+   Batches: 1  Memory Usage: 1057kB
+   Buffers: shared hit=12940
+   ->  Gather (actual time=9.137..4550.370 rows=1224356.00 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=12940
+         ->  Parallel Hash Join (actual time=7.737..4582.511 rows=408118.67 loops=3)
+               Hash Cond: (i.air_id = o.air_id)
+               Join Filter: ((o.arrival_airport <> i.departure_airport) AND (((o.tail_number)::text = (i.tail_number)::text) IS NOT TRUE) AND (o.scheduled_departure >= (i.scheduled_arrival + '00:45:00'::interval)) AND (o.scheduled_departure <= (i.scheduled_arrival + '04:00:00'::interval)))
+               Rows Removed by Join Filter: 72745932
+               Buffers: shared hit=12940
+               ->  Parallel Seq Scan on flight_history i (actual time=0.016..10.304 rows=10763.33 loops=3)
+                     Filter: (arrival_airport = 'ORD'::bpchar)
+                     Rows Removed by Filter: 179322
+                     Buffers: shared hit=6470
+               ->  Parallel Hash (actual time=7.674..7.674 rows=10767.00 loops=3)
+                     Buckets: 32768  Batches: 1  Memory Usage: 2592kB
+                     Buffers: shared hit=6470
+                     ->  Parallel Seq Scan on flight_history o (actual time=0.006..6.518 rows=10767.00 loops=3)
+                           Filter: (departure_airport = 'ORD'::bpchar)
+                           Rows Removed by Filter: 179318
+                           Buffers: shared hit=6470
+ Planning Time: 0.161 ms
+ Execution Time: 4646.917 ms
+(26 rows)
+
+ROLLBACK
+psql:sql/07_indexes.sql:3: NOTICE:  relation "flight_arrivals_idx" already exists, skipping
+CREATE INDEX
+psql:sql/07_indexes.sql:5: NOTICE:  relation "flight_departures_idx" already exists, skipping
+CREATE INDEX
+ANALYZE
+==== AFTER: one arriving flight
+                                                                                                                   QUERY PLAN
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort (actual time=0.039..0.041 rows=86.00 loops=1)
+   Sort Key: (((EXTRACT(epoch FROM (o.scheduled_departure - i.scheduled_arrival)) / '60'::numeric))::integer)
+   Sort Method: quicksort  Memory: 28kB
+   Buffers: shared hit=95
+   ->  Nested Loop (actual time=0.007..0.035 rows=86.00 loops=1)
+         Buffers: shared hit=95
+         ->  Index Scan using flight_history_pkey on flight_history i (actual time=0.002..0.002 rows=1.00 loops=1)
+               Index Cond: ((air_id = 'UA'::bpchar) AND (flight_number = 215) AND (flight_date = '2026-09-09'::date))
+               Filter: (arrival_airport = 'ORD'::bpchar)
+               Rows Removed by Filter: 1
+               Index Searches: 1
+               Buffers: shared hit=4
+         ->  Index Scan using flight_departures_idx on flight_history o (actual time=0.004..0.016 rows=86.00 loops=1)
+               Index Cond: ((departure_airport = 'ORD'::bpchar) AND (air_id = 'UA'::bpchar) AND (scheduled_departure >= (i.scheduled_arrival + '00:45:00'::interval)) AND (scheduled_departure <= (i.scheduled_arrival + '04:00:00'::interval)))
+               Filter: ((arrival_airport <> i.departure_airport) AND (((tail_number)::text = (i.tail_number)::text) IS NOT TRUE))
+               Rows Removed by Filter: 2
+               Index Searches: 1
+               Buffers: shared hit=91
+ Planning Time: 0.079 ms
+ Execution Time: 0.047 ms
+(20 rows)
+
+==== AFTER: one airline, one day
+                                                                                                                                                              QUERY PLAN
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate (actual time=6.569..6.596 rows=2.00 loops=1)
+   Group Key: CASE WHEN o.cancelled THEN 'departure cancelled'::text WHEN (i.cancelled OR i.diverted) THEN 'never arrived'::text WHEN ((((((EXTRACT(epoch FROM (i.scheduled_arrival - o.scheduled_departure)) / '60'::numeric))::integer + i.arrival_delay) + 30) - o.departure_delay) > 0) THEN 'missed'::text ELSE 'made'::text END
+   Batches: 1  Memory Usage: 1057kB
+   Buffers: shared hit=21964
+   ->  Nested Loop (actual time=0.011..5.549 rows=19988.00 loops=1)
+         Buffers: shared hit=21964
+         ->  Index Scan using flight_arrivals_idx on flight_history i (actual time=0.004..0.042 rows=343.00 loops=1)
+               Index Cond: ((arrival_airport = 'ORD'::bpchar) AND (air_id = 'UA'::bpchar) AND (scheduled_arrival >= '2026-09-09 00:00:00-05'::timestamp with time zone) AND (scheduled_arrival < '2026-09-10 00:00:00-05'::timestamp with time zone))
+               Index Searches: 1
+               Buffers: shared hit=347
+         ->  Index Scan using flight_departures_idx on flight_history o (actual time=0.002..0.009 rows=58.27 loops=343)
+               Index Cond: ((departure_airport = 'ORD'::bpchar) AND (air_id = 'UA'::bpchar) AND (scheduled_departure >= (i.scheduled_arrival + '00:45:00'::interval)) AND (scheduled_departure <= (i.scheduled_arrival + '04:00:00'::interval)))
+               Filter: ((arrival_airport <> i.departure_airport) AND (((tail_number)::text = (i.tail_number)::text) IS NOT TRUE))
+               Rows Removed by Filter: 2
+               Index Searches: 343
+               Buffers: shared hit=21617
+ Planning Time: 0.095 ms
+ Execution Time: 6.609 ms
+(18 rows)
+
+==== AFTER: every airline, every day
+                                                                                                                                                                   QUERY PLAN
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ HashAggregate (actual time=420.415..420.534 rows=35.00 loops=1)
+   Group Key: i.air_id, CASE WHEN o.cancelled THEN 'departure cancelled'::text WHEN (i.cancelled OR i.diverted) THEN 'never arrived'::text WHEN ((((((EXTRACT(epoch FROM (i.scheduled_arrival - o.scheduled_departure)) / '60'::numeric))::integer + i.arrival_delay) + 30) - o.departure_delay) > 0) THEN 'missed'::text ELSE 'made'::text END
+   Batches: 1  Memory Usage: 1057kB
+   Buffers: shared hit=1401274
+   ->  Nested Loop (actual time=0.008..343.022 rows=1224356.00 loops=1)
+         Buffers: shared hit=1401274
+         ->  Index Scan using flight_arrivals_idx on flight_history i (actual time=0.004..3.498 rows=32290.00 loops=1)
+               Index Cond: (arrival_airport = 'ORD'::bpchar)
+               Index Searches: 1
+               Buffers: shared hit=32360
+         ->  Index Scan using flight_departures_idx on flight_history o (actual time=0.002..0.006 rows=37.92 loops=32290)
+               Index Cond: ((departure_airport = 'ORD'::bpchar) AND (air_id = i.air_id) AND (scheduled_departure >= (i.scheduled_arrival + '00:45:00'::interval)) AND (scheduled_departure <= (i.scheduled_arrival + '04:00:00'::interval)))
+               Filter: ((arrival_airport <> i.departure_airport) AND (((tail_number)::text = (i.tail_number)::text) IS NOT TRUE))
+               Rows Removed by Filter: 1
+               Index Searches: 32290
+               Buffers: shared hit=1368914
+ Planning Time: 0.116 ms
+ Execution Time: 420.547 ms
+(18 rows)
+

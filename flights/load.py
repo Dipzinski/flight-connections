@@ -139,7 +139,7 @@ def build_flights(conn, source_month):
 
 def create_tables(conn):
     with conn, conn.cursor() as cur:
-        for name in ("01_staging.sql", "03_tables.sql"):
+        for name in ("01_staging.sql", "03_tables.sql", "06_connections.sql", "07_indexes.sql"):
             cur.execute((ROOT / "sql" / name).read_text())
 
 

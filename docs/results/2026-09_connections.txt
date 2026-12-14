@@ -1,0 +1,38 @@
+== All possible connections
+ first_day  |  last_day  | connections |  made   | missed | never_arrived | departure_cancelled 
+------------+------------+-------------+---------+--------+---------------+---------------------
+ 2026-09-01 | 2026-09-30 |     1224356 | 1116078 |  79089 |         16344 |               12845
+(1 row)
+
+== By layover
+ scheduled_layover | connections | pct_missed | pct_never_arrived 
+-------------------+-------------+------------+-------------------
+ 45-59 min         |      129799 |       17.3 |               1.3
+ 60-89 min         |      252283 |       10.6 |               1.2
+ 90-119 min        |      158944 |        6.8 |               1.4
+ 2-4 hours         |      670485 |        2.9 |               1.4
+(4 rows)
+
+== By airline, layovers under 2 hours
+      airline      | connections | pct_missed | pct_never_arrived 
+-------------------+-------------+------------+-------------------
+ United Airlines   |      272043 |       10.3 |               1.0
+ SkyWest Airlines  |      114960 |       13.7 |               1.7
+ American Airlines |       86618 |       10.4 |               1.7
+ Envoy Air         |       52914 |       10.7 |               1.5
+ Republic Airways  |       12708 |        9.1 |               1.6
+ Delta Air Lines   |        1604 |       10.3 |               1.4
+ Frontier Airlines |         117 |       14.5 |               6.0
+ Alaska Airlines   |          62 |        4.8 |               4.8
+(8 rows)
+
+== How many minutes short were the missed ones?
+ minutes_short | connections | pct_of_missed 
+---------------+-------------+---------------
+ 1-5           |        6507 |           8.2
+ 6-10          |        5547 |           7.0
+ 11-15         |        4814 |           6.1
+ 16-30         |       11423 |          14.4
+ over 30       |       50798 |          64.2
+(5 rows)
+
